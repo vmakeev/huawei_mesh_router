@@ -26,6 +26,11 @@ class ZoneInfo:
 class Select(StrEnum):
     WLAN_FILTER_MODE = "wlan_filter_mode_select"
     ROUTER_ZONE = "router_zone_select"
+    WIFI_POWER_MODE = "wifi_power_mode_select"
+
+
+# Wi-Fi signal strength options, the index is the router's 'PowerMode' value.
+WIFI_POWER_MODES: Final = ["Low", "Medium", "Max"]
 
 
 # ---------------------------

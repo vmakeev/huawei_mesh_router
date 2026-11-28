@@ -17,13 +17,16 @@ from .classes import (
     HuaweiDeviceNode,
     HuaweiFilterInfo,
     HuaweiFilterItem,
+    HuaweiFirmwareInfo,
     HuaweiGuestNetworkDuration,
     HuaweiGuestNetworkItem,
     HuaweiPortMappingItem,
     HuaweiRouterInfo,
+    HuaweiRouterStatus,
     HuaweiRsaPublicKey,
     HuaweiTimeControlItem,
     HuaweiUrlFilterInfo,
+    HuaweiWifiChannels,
     Switch,
 )
 from .const import (
@@ -31,7 +34,10 @@ from .const import (
     URL_DEVICE_TOPOLOGY,
     URL_GUEST_NETWORK,
     URL_HOST_INFO,
+    URL_ONLINE_STATE,
+    URL_ONLINE_UPGRADE,
     URL_PORT_MAPPING,
+    URL_PROCESS_STATUS,
     URL_REBOOT,
     URL_REPEATER_INFO,
     URL_SWITCH_NFC,
@@ -40,16 +46,83 @@ from .const import (
     URL_TIME_CONTROL,
     URL_URL_FILTER,
     URL_WANDETECT,
+    URL_WLAN_DBHO,
+    URL_WLAN_DIAGNOSE_2G,
+    URL_WLAN_DIAGNOSE_5G,
     URL_WLAN_FILTER,
+    URL_WLAN_RADIO,
     URL_WAN_INFO,
     WIFI_SECURITY_ENCRYPTED,
     WIFI_SECURITY_OPEN,
 )
-from .coreapi import HuaweiCoreApi
+from .coreapi import ApiCallError, HuaweiCoreApi
 from .crypto import rsa_encode
 from .utils import HuaweiFeaturesDetector
 
 _STATUS_CONNECTED: Final = "Connected"
+
+_WLAN_RADIO_KEYS: Final = {
+    Switch.WIFI_2_4_GHZ: "Enable2G",
+    Switch.WIFI_5_GHZ: "Enable5G",
+}
+
+# 'onlinestate' UpdateState / 'onlineupg' UpdateAction values, as used by the router web UI.
+_FW_STATE_NEW_VERSION: Final = 18
+_FW_STATES_IN_PROGRESS: Final = (19, 23, 24, 25, 26, 27)  # downloading / installing
+_FW_ACTION_CHECK: Final = 1
+_FW_ACTION_UPDATE: Final = 2
+
+
+def _to_firmware_info(items: list[dict[str, Any]]) -> HuaweiFirmwareInfo | None:
+    """Convert 'onlinestate' items to the firmware info of the main (primary) router."""
+    main = next((item for item in items if item.get("IsMainDevice")), None)
+    if main is None:
+        return None
+    state = main.get("UpdateState")
+    installed = main.get("CurrentVersion") or ""
+    in_progress = state in _FW_STATES_IN_PROGRESS
+    has_new_version = state == _FW_STATE_NEW_VERSION or in_progress
+    progress = main.get("DownloadProcess")
+    return HuaweiFirmwareInfo(
+        device_id=main.get("DevId", ""),
+        installed_version=installed,
+        latest_version=(main.get("Version") or installed) if has_new_version else installed,
+        release_notes=main.get("UpgradeContent") or None,
+        in_progress=in_progress,
+        progress=progress if in_progress and isinstance(progress, int) else None,
+    )
+
+
+def _to_channel(data: dict[str, Any]) -> int | None:
+    """Return the current channel from 'diagnose_wlan_basic', None when unknown or off."""
+    try:
+        return int(data.get("Channel")) or None
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_router_status(
+    items: list[dict[str, Any]], first_is_total: bool
+) -> HuaweiRouterStatus:
+    """Convert 'processstatus' items (percent values) to the router status.
+
+    Example from a HUAWEI WiFi BE3 (modcap.isSupportShowCpuMemoryStatus == 0):
+    [{"CpuUsage": 5, "MemUsage": 37, "Icon": "", "Name": "Total"},
+     {"CpuUsage": 5, "MemUsage": 20, "Icon": "system", "Name": "..."}, ...]
+    The per-process items are already included in the "Total" item,
+    so adding them up counts every value twice.
+    """
+    total = [i for i in items if str(i.get("Name", "")).lower() == "total"]
+    if total:
+        items = total[:1]
+    elif first_is_total:
+        items = items[:1]
+    return HuaweiRouterStatus(
+        cpu_usage=min(100.0, round(sum(float(i.get("CpuUsage", 0)) for i in items), 1)),
+        memory_usage=min(
+            100.0, round(sum(float(i.get("MemUsage", 0)) for i in items), 1)
+        ),
+    )
 
 
 # ---------------------------
@@ -95,6 +168,7 @@ class HuaweiApi:
         self._is_features_updated = False
         self._logger = logging.getLogger(f"{__name__} ({host})")
         self._features = HuaweiFeaturesDetector(self._core_api, self._logger)
+        self._status_first_is_total: bool | None = None
         self._logger.debug("New instance of HuaweiApi created")
 
     async def authenticate(self) -> None:
@@ -158,6 +232,83 @@ class HuaweiApi:
             uptime=data.get("UpTime"),
         )
 
+    async def get_router_status(self) -> HuaweiRouterStatus:
+        """Return the CPU and memory usage of the router."""
+        if self._status_first_is_total is None:
+            info = await self._core_api.get(
+                URL_DEVICE_INFO,
+                check_authorized=HuaweiApi._router_data_check_authorized,
+            )
+            flag = info.get("modcap", {}).get("isSupportShowCpuMemoryStatus")
+            self._status_first_is_total = flag == 1
+        items = await self._core_api.get(URL_PROCESS_STATUS)
+        return _to_router_status(items, self._status_first_is_total)
+
+    async def _set_wlan_radio_enabled(self, switch: Switch, enabled: bool) -> None:
+        data = await self._core_api.get(URL_WLAN_RADIO)
+        data[_WLAN_RADIO_KEYS[switch]] = enabled
+        try:
+            dbho = await self._core_api.get(URL_WLAN_DBHO)
+        except ApiCallError:
+            dbho = {}
+        # "Prioritize 5 GHz" merges both bands into one network,
+        # the router UI switches them together in that mode.
+        if dbho.get("DbhoEnable") is True:
+            data["Enable2G"] = data["Enable5G"] = enabled
+            if "InitEnable2G" in data:
+                data["InitEnable5G"] = data["InitEnable2G"]
+        data["ConfigTool"] = "PC"
+        await self._core_api.post(URL_WLAN_RADIO, data)
+
+    async def get_wifi_power_mode(self) -> int | None:
+        """Return the Wi-Fi signal strength mode: 0 (low), 1 (medium) or 2 (max)."""
+        data = await self._core_api.get(URL_WLAN_RADIO)
+        return data.get("PowerMode")
+
+    async def set_wifi_power_mode(self, mode: int) -> None:
+        """Set the Wi-Fi signal strength mode for both bands."""
+        data = await self._core_api.get(URL_WLAN_RADIO)
+        data["PowerMode"] = mode
+        data["ConfigTool"] = "PC"
+        await self._core_api.post(URL_WLAN_RADIO, data)
+
+    async def get_wifi_channels(self) -> HuaweiWifiChannels:
+        """Return the channels currently used by each band."""
+        return HuaweiWifiChannels(
+            wifi_2_4_ghz=_to_channel(await self._core_api.get(URL_WLAN_DIAGNOSE_2G)),
+            wifi_5_ghz=_to_channel(await self._core_api.get(URL_WLAN_DIAGNOSE_5G)),
+        )
+
+    async def get_firmware_info(self) -> HuaweiFirmwareInfo | None:
+        """Return the firmware state of the router, as last checked by the router."""
+        return _to_firmware_info(await self._core_api.get(URL_ONLINE_STATE))
+
+    async def check_firmware_update(self) -> None:
+        """Ask the router to look for a new firmware version."""
+        items = await self._core_api.get(URL_ONLINE_STATE)
+        device_ids = [
+            item["DevId"]
+            for item in items
+            if item.get("IsSupportOnlineUpg") and item.get("DevId")
+        ]
+        if device_ids:
+            await self._core_api.post(
+                URL_ONLINE_UPGRADE,
+                {"UpdateAction": _FW_ACTION_CHECK, "DevId": ",".join(device_ids)},
+                extra_data={"action": "check"},
+            )
+
+    async def install_firmware_update(self) -> None:
+        """Download and install the new firmware; the router reboots afterwards."""
+        info = await self.get_firmware_info()
+        if not info or info.latest_version == info.installed_version:
+            raise InvalidActionError("No firmware update available")
+        await self._core_api.post(
+            URL_ONLINE_UPGRADE,
+            {"UpdateAction": _FW_ACTION_UPDATE, "DevId": info.device_id},
+            extra_data={"action": "update"},
+        )
+
     async def get_wan_connection_info(self) -> HuaweiConnectionInfo:
         data = await self._core_api.get(
             URL_WANDETECT, check_authorized=HuaweiApi._wan_info_check_authorized
@@ -170,6 +321,7 @@ class HuaweiApi:
             address=data.get("ExternalIPAddress"),
             upload_rate=rate_data.get("UpBandwidth", 0),
             download_rate=rate_data.get("DownBandwidth", 0),
+            error_reason=data.get("ErrReason") or None,
         )
 
     async def get_switch_state(self, switch: Switch) -> bool:
@@ -208,6 +360,16 @@ class HuaweiApi:
                 data_5g is not None and data_5g.enabled
             )
 
+        elif switch in _WLAN_RADIO_KEYS and self._features.is_available(
+            Feature.WLAN_RADIO
+        ):
+            data = await self._core_api.get(URL_WLAN_RADIO)
+            return data.get(_WLAN_RADIO_KEYS[switch]) is True
+
+        elif switch == Switch.WIFI_MLO and self._features.is_available(Feature.WIFI_MLO):
+            data = await self._core_api.get(URL_WLAN_DBHO)
+            return data.get("MloEnable") is True
+
         else:
             raise UnsupportedActionError(f"Unsupported switch: {switch}")
 
@@ -245,6 +407,21 @@ class HuaweiApi:
             Feature.GUEST_NETWORK
         ):
             await self._set_guest_network_enabled(state)
+
+        elif switch in _WLAN_RADIO_KEYS and self._features.is_available(
+            Feature.WLAN_RADIO
+        ):
+            await self._set_wlan_radio_enabled(switch, state)
+
+        elif switch == Switch.WIFI_MLO and self._features.is_available(Feature.WIFI_MLO):
+            # the router web UI refuses to enable MLO while the bands are separate
+            if state:
+                dbho = await self._core_api.get(URL_WLAN_DBHO)
+                if dbho.get("DbhoEnable") is not True:
+                    raise InvalidActionError(
+                        "Wi-Fi 7 MLO needs 'Prioritize 5 GHz' to be enabled on the router"
+                    )
+            await self._core_api.post(URL_WLAN_DBHO, {"MloEnable": state})
 
         else:
             raise UnsupportedActionError(f"Unsupported switch: {switch}")

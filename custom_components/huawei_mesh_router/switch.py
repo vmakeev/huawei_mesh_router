@@ -11,12 +11,14 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.entity_registry import EntityRegistry
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .classes import ConnectedDevice, EmulatedSwitch
 from .client.classes import MAC_ADDR, Feature, Switch, HuaweiTimeControlItem
+from .client.huaweiapi import InvalidActionError
 from .const import DOMAIN
 from .helpers import (
     generate_entity_id,
@@ -64,6 +66,13 @@ _FUNCTION_ID_GUEST_NETWORK: Final = "switch_guest_network"
 
 _FUNCTION_DISPLAYED_NAME_TIME_CONTROL: Final = "Time control"
 _FUNCTION_ID_TIME_CONTROL: Final = "switch_time_control"
+
+# switch: (required feature, displayed name, function id, icon)
+_WIFI_SWITCHES: Final = {
+    Switch.WIFI_2_4_GHZ: (Feature.WLAN_RADIO, "WiFi 2.4 GHz", "switch_wifi_2_4_ghz", "mdi:wifi"),
+    Switch.WIFI_5_GHZ: (Feature.WLAN_RADIO, "WiFi 5 GHz", "switch_wifi_5_ghz", "mdi:wifi"),
+    Switch.WIFI_MLO: (Feature.WIFI_MLO, "WiFi 7 MLO", "switch_wifi_mlo", "mdi:wifi-plus"),
+}
 
 ENTITY_DOMAIN: Final = "switch"
 
@@ -199,6 +208,12 @@ async def async_setup_entry(
         switches.append(HuaweiGuestNetworkSwitch(coordinator))
     else:
         _LOGGER.debug("Feature '%s' is not supported", Feature.GUEST_NETWORK)
+
+    for switch, (feature, *_) in _WIFI_SWITCHES.items():
+        if await coordinator.is_feature_available(feature):
+            switches.append(HuaweiWifiSwitch(coordinator, switch))
+        else:
+            _LOGGER.debug("Feature '%s' is not supported", feature)
 
     async_add_entities(switches)
 
@@ -499,9 +514,12 @@ class HuaweiSwitch(CoordinatorEntity[HuaweiDataUpdateCoordinator], SwitchEntity,
 
     async def _go_to_state(self, state: bool):
         """Perform transition to the specified state."""
-        await self.coordinator.set_switch_state(
-            self._switch, state, self._device_mac, self._switch_id
-        )
+        try:
+            await self.coordinator.set_switch_state(
+                self._switch, state, self._device_mac, self._switch_id
+            )
+        except InvalidActionError as ex:
+            raise HomeAssistantError(str(ex)) from ex
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -651,6 +669,23 @@ class HuaweiGuestNetworkSwitch(HuaweiSwitch):
         """Perform transition to the specified state."""
         await super()._go_to_state(state)
         self.coordinator.async_update_listeners()
+
+
+# ---------------------------
+#   HuaweiWifiSwitch
+# ---------------------------
+class HuaweiWifiSwitch(HuaweiSwitch):
+    def __init__(self, coordinator: HuaweiDataUpdateCoordinator, switch: Switch) -> None:
+        """Initialize."""
+        super().__init__(coordinator, switch, None)
+        _, displayed_name, function_id, icon = _WIFI_SWITCHES[switch]
+
+        self._attr_name = generate_entity_name(
+            displayed_name, coordinator.primary_router_name
+        )
+        self._attr_unique_id = generate_entity_unique_id(coordinator, function_id)
+        self.entity_id = generate_entity_id(coordinator, ENTITY_DOMAIN, displayed_name)
+        self._attr_icon = icon
 
 
 # ---------------------------

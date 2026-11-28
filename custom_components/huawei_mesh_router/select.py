@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .classes import ConnectedDevice, HuaweiWlanFilterMode, Select
+from .classes import WIFI_POWER_MODES, ConnectedDevice, HuaweiWlanFilterMode, Select
 from .client.classes import MAC_ADDR, Feature, Switch
 from .helpers import (
     generate_entity_id,
@@ -36,6 +36,9 @@ _OPTIONS_WLAN_FILTER_MODE: Final = [
 _FUNCTION_DISPLAYED_NAME_ZONE: Final = "Zone"
 _FUNCTION_UID_ZONE: Final = "zone"
 
+_FUNCTION_DISPLAYED_NAME_WIFI_POWER_MODE: Final = "WiFi signal strength"
+_FUNCTION_UID_WIFI_POWER_MODE: Final = "wifi_signal_strength"
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -52,6 +55,11 @@ async def async_setup_entry(
         selects.append(HuaweiWlanFilterModeSelect(coordinator))
     else:
         _LOGGER.debug("Feature '%s' is not supported", Feature.WLAN_FILTER)
+
+    if await coordinator.is_feature_available(Feature.WIFI_POWER_MODE):
+        selects.append(HuaweiWifiPowerModeSelect(coordinator))
+    else:
+        _LOGGER.debug("Feature '%s' is not supported", Feature.WIFI_POWER_MODE)
 
     if integration_options.device_tracker_zones:
         selects.append(HuaweiRouterZoneSelect(coordinator, None))
@@ -231,6 +239,27 @@ class HuaweiWlanFilterModeSelect(HuaweiSelect):
         await super().async_select_option(option)
         await self.coordinator.calculate_device_access_switch_states()
         self.coordinator.async_update_listeners()
+
+
+# ---------------------------
+#   HuaweiWifiPowerModeSelect
+# ---------------------------
+class HuaweiWifiPowerModeSelect(HuaweiSelect):
+    def __init__(self, coordinator: HuaweiDataUpdateCoordinator) -> None:
+        """Initialize."""
+        super().__init__(
+            coordinator, Select.WIFI_POWER_MODE, None, list(WIFI_POWER_MODES)
+        )
+        self._attr_name = generate_entity_name(
+            _FUNCTION_DISPLAYED_NAME_WIFI_POWER_MODE, coordinator.primary_router_name
+        )
+        self._attr_unique_id = generate_entity_unique_id(
+            coordinator, _FUNCTION_UID_WIFI_POWER_MODE, None
+        )
+        self.entity_id = generate_entity_id(
+            coordinator, ENTITY_DOMAIN, _FUNCTION_DISPLAYED_NAME_WIFI_POWER_MODE
+        )
+        self._attr_icon = "mdi:wifi-strength-3"
 
 
 # ---------------------------

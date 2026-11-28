@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 import logging
-from typing import Callable, Final
+from typing import Any, Callable, Final
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -12,13 +12,14 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .classes import DEVICE_TAG, ConnectedDevice, HuaweiInterfaceType
-from .client.classes import MAC_ADDR
+from .client.classes import MAC_ADDR, Feature
 from .client.const import CONNECTED_VIA_ID_PRIMARY
 from .helpers import (
     generate_entity_id,
@@ -42,6 +43,12 @@ _FUNCTION_UID_CLIENTS: Final = "sensor_clients"
 
 _FUNCTION_DISPLAYED_NAME_UPTIME: Final = "uptime"
 _FUNCTION_UID_UPTIME: Final = "sensor_uptime"
+
+_FUNCTION_DISPLAYED_NAME_CPU_USAGE: Final = "CPU usage"
+_FUNCTION_UID_CPU_USAGE: Final = "sensor_cpu_usage"
+
+_FUNCTION_DISPLAYED_NAME_MEMORY_USAGE: Final = "memory usage"
+_FUNCTION_UID_MEMORY_USAGE: Final = "sensor_memory_usage"
 
 ENTITY_DOMAIN: Final = "sensor"
 
@@ -83,6 +90,58 @@ class HuaweiClientsSensorEntityDescription(HuaweiSensorEntityDescription):
     native_unit_of_measurement: str | None = UNITS_CLIENTS
     state_class: SensorStateClass | str | None = SensorStateClass.MEASUREMENT
     entity_category: EntityCategory | None = EntityCategory.DIAGNOSTIC
+
+
+# ---------------------------
+#   HuaweiValueSensorEntityDescription
+# ---------------------------
+@dataclass
+class HuaweiValueSensorEntityDescription(HuaweiSensorEntityDescription):
+    """Describes a primary router sensor whose value is getattr(source(coordinator), key)."""
+
+    source: Callable[[HuaweiDataUpdateCoordinator], Any] | None = None
+    entity_category: EntityCategory | None = EntityCategory.DIAGNOSTIC
+
+
+# feature, key, icon, displayed name, unique id part, source, unit
+_VALUE_SENSORS: Final = (
+    (
+        Feature.ROUTER_STATUS,
+        "cpu_usage",
+        "mdi:cpu-64-bit",
+        _FUNCTION_DISPLAYED_NAME_CPU_USAGE,
+        _FUNCTION_UID_CPU_USAGE,
+        HuaweiDataUpdateCoordinator.get_router_status,
+        PERCENTAGE,
+    ),
+    (
+        Feature.ROUTER_STATUS,
+        "memory_usage",
+        "mdi:memory",
+        _FUNCTION_DISPLAYED_NAME_MEMORY_USAGE,
+        _FUNCTION_UID_MEMORY_USAGE,
+        HuaweiDataUpdateCoordinator.get_router_status,
+        PERCENTAGE,
+    ),
+    (
+        Feature.WIFI_CHANNEL,
+        "wifi_2_4_ghz",
+        "mdi:wifi",
+        "WiFi 2.4 GHz channel",
+        "sensor_wifi_2_4_ghz_channel",
+        HuaweiDataUpdateCoordinator.get_wifi_channels,
+        None,
+    ),
+    (
+        Feature.WIFI_CHANNEL,
+        "wifi_5_ghz",
+        "mdi:wifi",
+        "WiFi 5 GHz channel",
+        "sensor_wifi_5_ghz_channel",
+        HuaweiDataUpdateCoordinator.get_wifi_channels,
+        None,
+    ),
+)
 
 
 # ---------------------------
@@ -151,6 +210,28 @@ async def async_setup_entry(
                 integration_options,
                 lambda device: device.is_active
                 and device.connected_via_id == CONNECTED_VIA_ID_PRIMARY,
+            )
+        )
+
+    for feature, key, icon, function_name, function_uid, source, unit in _VALUE_SENSORS:
+        if not await coordinator.is_feature_available(feature):
+            _LOGGER.debug("Feature '%s' is not supported", feature)
+            continue
+        sensors.append(
+            HuaweiValueSensor(
+                coordinator,
+                HuaweiValueSensorEntityDescription(
+                    key=key,
+                    icon=icon,
+                    name=generate_entity_name(
+                        function_name, coordinator.primary_router_name
+                    ),
+                    function_uid=function_uid,
+                    function_name=function_name,
+                    source=source,
+                    native_unit_of_measurement=unit,
+                    state_class=SensorStateClass.MEASUREMENT if unit else None,
+                ),
             )
         )
 
@@ -297,6 +378,23 @@ class HuaweiUptimeSensor(HuaweiSensor):
         uptime_seconds = router_info.uptime
         self._attr_native_value = get_past_moment(uptime_seconds)
         self._attr_extra_state_attributes["seconds"] = uptime_seconds
+        super()._handle_coordinator_update()
+
+
+# ---------------------------
+#   HuaweiValueSensor
+# ---------------------------
+class HuaweiValueSensor(HuaweiSensor):
+    """Primary router sensor; keeps the last value until the source data is available."""
+
+    entity_description: HuaweiValueSensorEntityDescription
+    _attr_native_value: Any = None
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        data = self.entity_description.source(self.coordinator)
+        if data:
+            self._attr_native_value = getattr(data, self.entity_description.key)
         super()._handle_coordinator_update()
 
 
