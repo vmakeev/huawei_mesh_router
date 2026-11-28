@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from functools import wraps
 import logging
+import time
 from typing import Any, Callable, Final, Iterable
 
 from homeassistant.components.zone.const import DOMAIN as ZONE_DOMAIN
@@ -26,6 +27,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .classes import (
+    WIFI_POWER_MODES,
     ConnectedDevice,
     EmulatedSwitch,
     HuaweiEvents,
@@ -47,9 +49,12 @@ from .client.classes import (
     HuaweiConnectionInfo,
     HuaweiDeviceNode,
     HuaweiFilterInfo,
+    HuaweiFirmwareInfo,
     HuaweiRouterInfo,
+    HuaweiRouterStatus,
     HuaweiTimeControlItem,
     HuaweiUrlFilterInfo,
+    HuaweiWifiChannels,
     Switch,
 )
 from .client.const import CONNECTED_VIA_ID_PRIMARY
@@ -66,6 +71,9 @@ from .utils import (
 )
 
 _PRIMARY_ROUTER_IDENTITY: Final = "primary_router"
+
+# ponytail: fixed interval, make it an integration option if anyone needs another one
+_FIRMWARE_CHECK_INTERVAL_SECONDS: Final = 12 * 60 * 60
 
 
 class CoordinatorError(Exception):
@@ -322,6 +330,10 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
 
         self._connected_devices: dict[MAC_ADDR, ConnectedDevice] = {}
         self._wan_info: HuaweiConnectionInfo | None = None
+        self._router_status: HuaweiRouterStatus | None = None
+        self._wifi_channels: HuaweiWifiChannels | None = None
+        self._firmware_info: HuaweiFirmwareInfo | None = None
+        self._firmware_checked_at: float | None = None
 
         self._config: ConfigEntry = config_entry
         self._routersWatcher: ActiveRoutersWatcher = ActiveRoutersWatcher(self)
@@ -441,6 +453,22 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
         """Return the information of the router."""
         return self._wan_info
 
+    def get_router_status(self) -> HuaweiRouterStatus | None:
+        """Return the CPU and memory usage of the primary router."""
+        return self._router_status
+
+    def get_wifi_channels(self) -> HuaweiWifiChannels | None:
+        """Return the channels currently used by each band of the primary router."""
+        return self._wifi_channels
+
+    def get_firmware_info(self) -> HuaweiFirmwareInfo | None:
+        """Return the firmware state of the primary router."""
+        return self._firmware_info
+
+    async def install_firmware_update(self) -> None:
+        """Install the new firmware on the primary router."""
+        await self.primary_router_api.install_firmware_update()
+
     def get_configuration_url(self, device_mac: MAC_ADDR | None = None) -> str:
         """Return the router's configuration URL."""
         return self._select_api(device_mac).router_url
@@ -491,6 +519,9 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
         await self._update_apis()
         await self._update_router_infos()
         await self._update_wan_info()
+        await self._update_router_status()
+        await self._update_wifi_channels()
+        await self._update_firmware_info()
         await self._update_url_filter_info()
         await self._update_port_mappings()
         await self._update_time_control()
@@ -615,6 +646,43 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
         self._wan_info = await self.primary_router_api.get_wan_connection_info()
         self._logger.debug("Wan info updated")
 
+    @suppress_update_exception("Can not update router status: %s")
+    async def _update_router_status(self) -> None:
+        if not await self.primary_router_api.is_feature_available(
+            Feature.ROUTER_STATUS
+        ):
+            return
+        self._logger.debug("Updating router status")
+        self._router_status = await self.primary_router_api.get_router_status()
+        self._logger.debug("Router status updated: %s", self._router_status)
+
+    @suppress_update_exception("Can not update wifi channels: %s")
+    async def _update_wifi_channels(self) -> None:
+        if not await self.primary_router_api.is_feature_available(Feature.WIFI_CHANNEL):
+            return
+        self._wifi_channels = await self.primary_router_api.get_wifi_channels()
+        self._logger.debug("Wifi channels updated: %s", self._wifi_channels)
+
+    @suppress_update_exception("Can not update firmware info: %s")
+    async def _update_firmware_info(self) -> None:
+        api = self.primary_router_api
+        if not await api.is_feature_available(Feature.FIRMWARE_UPDATE):
+            return
+
+        # The router only knows about a new version after a check, like its web UI does on open.
+        now = time.monotonic()
+        is_due = (
+            self._firmware_checked_at is None
+            or now - self._firmware_checked_at > _FIRMWARE_CHECK_INTERVAL_SECONDS
+        )
+        if is_due and not (self._firmware_info and self._firmware_info.in_progress):
+            self._firmware_checked_at = now
+            self._logger.debug("Asking the router to check for a firmware update")
+            await api.check_firmware_update()
+
+        self._firmware_info = await api.get_firmware_info()
+        self._logger.debug("Firmware info updated: %s", self._firmware_info)
+
     @suppress_update_exception("Can not update wlan filter info: %s")
     async def _update_wlan_filter_info(self) -> None:
         self._logger.debug("Updating wlan filter info")
@@ -717,6 +785,16 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
                 state = None
             new_states[Select.WLAN_FILTER_MODE] = state
             self._logger.debug("WLan filter mode select state updated to %s", state)
+
+        if await self.primary_router_api.is_feature_available(Feature.WIFI_POWER_MODE):
+            mode = await self.primary_router_api.get_wifi_power_mode()
+            state = (
+                WIFI_POWER_MODES[mode]
+                if isinstance(mode, int) and 0 <= mode < len(WIFI_POWER_MODES)
+                else None
+            )
+            new_states[Select.WIFI_POWER_MODE] = state
+            self._logger.debug("Wifi power mode select state updated to %s", state)
 
         if self._integration_options.device_tracker_zones:
             self._logger.debug("Updating Zone select for %s", _PRIMARY_ROUTER_IDENTITY)
@@ -824,6 +902,17 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
             state = await primary_api.get_switch_state(Switch.GUEST_NETWORK)
             new_states[Switch.GUEST_NETWORK] = state
             self._logger.debug("Guest network switch state updated to %s", state)
+
+        if await primary_api.is_feature_available(Feature.WLAN_RADIO):
+            for switch in (Switch.WIFI_2_4_GHZ, Switch.WIFI_5_GHZ):
+                state = await primary_api.get_switch_state(switch)
+                new_states[switch] = state
+                self._logger.debug("%s state updated to %s", switch, state)
+
+        if await primary_api.is_feature_available(Feature.WIFI_MLO):
+            state = await primary_api.get_switch_state(Switch.WIFI_MLO)
+            new_states[Switch.WIFI_MLO] = state
+            self._logger.debug("MLO switch state updated to %s", state)
 
         for mac, api in self._apis.items():
             if mac == _PRIMARY_ROUTER_IDENTITY:
@@ -1284,6 +1373,14 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
                 await api.set_wlan_filter_mode(FilterMode.WHITELIST)
             else:
                 raise CoordinatorError(f"Unsupported HuaweiWlanFilterMode: {state}")
+
+        # Wi-Fi signal strength select
+        elif select == Select.WIFI_POWER_MODE and await api.is_feature_available(
+            Feature.WIFI_POWER_MODE
+        ):
+            if state not in WIFI_POWER_MODES:
+                raise CoordinatorError(f"Unsupported Wi-Fi power mode: {state}")
+            await api.set_wifi_power_mode(WIFI_POWER_MODES.index(state))
 
         # Router's zone select
         elif select == Select.ROUTER_ZONE:

@@ -31,6 +31,16 @@ _LOGGER = logging.getLogger(__name__)
 _FUNCTION_DISPLAYED_NAME_WAN: Final = "Internet connection"
 _FUNCTION_UID_WAN: Final = "internet_connection"
 
+# 'wandetect' ErrReason codes known from the router web UI; other codes are shown as-is.
+_DISCONNECT_REASONS: Final = {
+    "ErrLayer2Down": "WAN cable unplugged or line down",
+    "ErrNoAnswer": "No response from the internet provider",
+    "ErrAuthFail": "Internet provider rejected the login (check the PPPoE username and password)",
+    "ErrAuthProtocolFail": "Login protocol error with the internet provider",
+    "ErrAuthUserLimit": "Internet account already in use on another device",
+    "ErrAuthMacLimit": "Internet provider rejected the router's MAC address",
+}
+
 ENTITY_DOMAIN: Final = "binary_sensor"
 
 
@@ -164,5 +174,9 @@ class HuaweiWanBinarySensor(HuaweiBinarySensor):
         self._attr_extra_state_attributes["download_rate_kilobytes_s"] = wan_info.download_rate
         self._attr_extra_state_attributes["upload_rate"] = get_readable_rate(wan_info.upload_rate)
         self._attr_extra_state_attributes["download_rate"] = get_readable_rate(wan_info.download_rate)
+        reason = None if wan_info.connected else wan_info.error_reason
+        self._attr_extra_state_attributes["disconnect_reason"] = _DISCONNECT_REASONS.get(
+            reason, reason
+        )
 
         super()._handle_coordinator_update()

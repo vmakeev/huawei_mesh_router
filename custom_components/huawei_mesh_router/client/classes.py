@@ -30,6 +30,12 @@ class Feature(StrEnum):
     GUEST_NETWORK = "feature_guest_network"
     PORT_MAPPING = "feature_port_mapping"
     TIME_CONTROL = "feature_time_control"
+    ROUTER_STATUS = "feature_router_status"
+    WLAN_RADIO = "feature_wlan_radio"
+    WIFI_POWER_MODE = "feature_wifi_power_mode"
+    WIFI_MLO = "feature_wifi_mlo"
+    WIFI_CHANNEL = "feature_wifi_channel"
+    FIRMWARE_UPDATE = "feature_firmware_update"
 
 
 # ---------------------------
@@ -41,6 +47,9 @@ class Switch(StrEnum):
     WIFI_TWT = "wifi_twt_switch"
     WLAN_FILTER = "wlan_filter_switch"
     GUEST_NETWORK = "guest_network_switch"
+    WIFI_2_4_GHZ = "wifi_2_4_ghz_switch"
+    WIFI_5_GHZ = "wifi_5_ghz_switch"
+    WIFI_MLO = "wifi_mlo_switch"
 
 
 # ---------------------------
@@ -284,6 +293,37 @@ class HuaweiRouterInfo:
 
 
 # ---------------------------
+#   HuaweiRouterStatus
+# ---------------------------
+@dataclass
+class HuaweiRouterStatus:
+    cpu_usage: float
+    memory_usage: float
+
+
+# ---------------------------
+#   HuaweiWifiChannels
+# ---------------------------
+@dataclass
+class HuaweiWifiChannels:
+    wifi_2_4_ghz: int | None
+    wifi_5_ghz: int | None
+
+
+# ---------------------------
+#   HuaweiFirmwareInfo
+# ---------------------------
+@dataclass
+class HuaweiFirmwareInfo:
+    device_id: str
+    installed_version: str
+    latest_version: str
+    release_notes: str | None
+    in_progress: bool
+    progress: int | None
+
+
+# ---------------------------
 #   HuaweiConnectionInfo
 # ---------------------------
 @dataclass
@@ -293,6 +333,7 @@ class HuaweiConnectionInfo:
     address: str | None
     upload_rate: KILOBYTES_PER_SECOND
     download_rate: KILOBYTES_PER_SECOND
+    error_reason: str | None = None
 
 
 # ---------------------------

@@ -33,11 +33,17 @@ Home Assistant custom component for control Huawei mesh routers over LAN.
   - Wi-Fi access switch per client device
 - enabling and disabling access to specific sites
 - hardware and firmware version of the primary router
-- Internet connection details (IP address, status, upload/download rates)
+- Internet connection details (IP address, status, upload/download rates, readable disconnect reason)
 - uptime of each router
+- CPU and memory usage of the primary router
+- current Wi-Fi channel of each band (2.4 GHz and 5 GHz)
 - control of the NFC (OneHop Connect) on each router separately
 - control of the Fast Roaming function (802.11r)
 - control of the Target Wake Time (reduce power consumption of Wi-Fi 6 devices in sleep mode)
+- turning the 2.4 GHz and 5 GHz Wi-Fi bands on and off
+- control of Wi-Fi 7 MLO (Multi-Link Operation)
+- Wi-Fi signal strength (low, medium or max)
+- firmware update entity: checks for new firmware, shows release notes and installs it with progress
 - port mapping switches
 - Internet access time control switches
 - reboot buttons
@@ -55,6 +61,7 @@ Home Assistant custom component for control Huawei mesh routers over LAN.
 | [Huawei WiFi Mesh 3](https://consumer.huawei.com/en/routers/wifi-mesh3/)           | WS8100 | My router model. All features are available |
 | [Huawei WiFi Mesh 7](https://consumer.huawei.com/en/routers/wifi-mesh7/)           | WS8800 |                                             |
 | [Honor Router 3](https://www.hihonor.com/global/routers/honor-router-3/)           |  XD20  |                                             |
+| HUAWEI WiFi BE3                                                                    |        | Wi-Fi 7. Band, MLO, signal strength and firmware update controls are available |
 
 
 Other Huawei routers based on HarmonyOS (except Chinese domestic market) most likely will work.
@@ -137,7 +144,9 @@ You can attach one or more tags to each client device in order to be able to use
 
 * Number of connected devices ([read more](docs/sensors.md#number-of-connected-devices))
 * Uptime ([read more](docs/sensors.md#uptime))
-* Internet connection ([read more](docs/sensors.md#internet-connection))
+* Internet connection ([read more](docs/sensors.md#internet-connection)), including a `disconnect_reason` attribute when the connection is down
+* CPU usage and memory usage of the primary router
+* Wi-Fi 2.4 GHz channel and Wi-Fi 5 GHz channel
 
 ## Controls
 
@@ -156,10 +165,17 @@ You can attach one or more tags to each client device in order to be able to use
 * Guest network ([read more](docs/controls.md#guest-network))
 * Port mapping ([read more](docs/controls.md#port-mapping))
 * Internet access time ([read more](docs/controls.md#internet-access-time))
+* WiFi 2.4 GHz and WiFi 5 GHz (turn each band on or off; when "Prioritize 5 GHz" is on, both bands switch together)
+* WiFi 7 MLO (needs "Prioritize 5 GHz" to be enabled on the router)
 
 ### Selects
 * Wi-Fi access control mode ([read more](docs/controls.md#wi-fi-access-control-mode))
 * Router-specific zone ([read more](docs/controls.md#router-specific-zone))
+* WiFi signal strength: Low, Medium or Max
+
+### Updates
+
+* Firmware of the primary router. The router is asked to check for new firmware every 12 hours. Installing shows progress and release notes, and the router reboots when it is done.
 
 ## Services
 

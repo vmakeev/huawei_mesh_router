@@ -49,4 +49,5 @@ PLATFORMS: Final = [
     Platform.BINARY_SENSOR,
     Platform.SELECT,
     Platform.EVENT,
+    Platform.UPDATE,
 ]

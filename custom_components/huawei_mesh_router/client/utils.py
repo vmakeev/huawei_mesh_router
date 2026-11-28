@@ -1,17 +1,23 @@
 from functools import wraps
 import logging
+from typing import Any
 
 from .classes import Feature
 from .const import (
     URL_DEVICE_TOPOLOGY,
     URL_GUEST_NETWORK,
+    URL_ONLINE_STATE,
     URL_PORT_MAPPING,
+    URL_PROCESS_STATUS,
     URL_SWITCH_NFC,
     URL_SWITCH_WIFI_80211R,
     URL_SWITCH_WIFI_TWT,
     URL_TIME_CONTROL,
     URL_URL_FILTER,
+    URL_WLAN_DBHO,
+    URL_WLAN_DIAGNOSE_2G,
     URL_WLAN_FILTER,
+    URL_WLAN_RADIO,
 )
 from .coreapi import APICALL_ERRCAT_UNAUTHORIZED, ApiCallError, HuaweiCoreApi
 
@@ -117,6 +123,48 @@ class HuaweiFeaturesDetector:
         data = await self._core_api.get(URL_TIME_CONTROL)
         return data is not None
 
+    async def _get_optional(self, url: str) -> Any:
+        """GET for endpoints not exposed by every model/firmware.
+
+        Any api error means "unsupported" instead of aborting detection of the other features.
+        """
+        try:
+            return await self._core_api.get(url)
+        except ApiCallError:
+            return None
+
+    @log_feature(Feature.ROUTER_STATUS)
+    async def _is_router_status_available(self) -> bool:
+        data = await self._get_optional(URL_PROCESS_STATUS)
+        return isinstance(data, list) and len(data) > 0 and "CpuUsage" in data[0]
+
+    @log_feature(Feature.WLAN_RADIO)
+    async def _is_wlan_radio_available(self) -> bool:
+        data = await self._get_optional(URL_WLAN_RADIO)
+        return isinstance(data, dict) and "Enable2G" in data and "Enable5G" in data
+
+    @log_feature(Feature.WIFI_POWER_MODE)
+    async def _is_wifi_power_mode_available(self) -> bool:
+        data = await self._get_optional(URL_WLAN_RADIO)
+        return isinstance(data, dict) and isinstance(data.get("PowerMode"), int)
+
+    @log_feature(Feature.WIFI_MLO)
+    async def _is_wifi_mlo_available(self) -> bool:
+        data = await self._get_optional(URL_WLAN_DBHO)
+        return isinstance(data, dict) and isinstance(data.get("MloEnable"), bool)
+
+    @log_feature(Feature.WIFI_CHANNEL)
+    async def _is_wifi_channel_available(self) -> bool:
+        data = await self._get_optional(URL_WLAN_DIAGNOSE_2G)
+        return isinstance(data, dict) and "Channel" in data
+
+    @log_feature(Feature.FIRMWARE_UPDATE)
+    async def _is_firmware_update_available(self) -> bool:
+        data = await self._get_optional(URL_ONLINE_STATE)
+        return isinstance(data, list) and any(
+            isinstance(item, dict) and item.get("IsMainDevice") for item in data
+        )
+
     async def update(self) -> None:
         """Update the available features list."""
         if await self._is_nfc_available():
@@ -145,6 +193,24 @@ class HuaweiFeaturesDetector:
 
         if await self._is_time_control_available():
             self._available_features.add(Feature.TIME_CONTROL)
+
+        if await self._is_router_status_available():
+            self._available_features.add(Feature.ROUTER_STATUS)
+
+        if await self._is_wlan_radio_available():
+            self._available_features.add(Feature.WLAN_RADIO)
+
+        if await self._is_wifi_power_mode_available():
+            self._available_features.add(Feature.WIFI_POWER_MODE)
+
+        if await self._is_wifi_mlo_available():
+            self._available_features.add(Feature.WIFI_MLO)
+
+        if await self._is_wifi_channel_available():
+            self._available_features.add(Feature.WIFI_CHANNEL)
+
+        if await self._is_firmware_update_available():
+            self._available_features.add(Feature.FIRMWARE_UPDATE)
 
     def is_available(self, feature: Feature) -> bool:
         """Return true if feature is available."""
