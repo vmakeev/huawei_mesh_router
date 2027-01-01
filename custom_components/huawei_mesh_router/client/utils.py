@@ -14,7 +14,15 @@ from .const import (
     URL_URL_FILTER,
     URL_WLAN_FILTER,
 )
-from .coreapi import APICALL_ERRCAT_UNAUTHORIZED, ApiCallError, HuaweiCoreApi
+from .coreapi import (
+    APICALL_ERRCAT_CREDENTIALS,
+    APICALL_ERRCAT_CSRF,
+    APICALL_ERRCAT_REQUEST,
+    APICALL_ERRCAT_TOO_MANY_USERS,
+    APICALL_ERRCAT_UNAUTHORIZED,
+    ApiCallError,
+    HuaweiCoreApi,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -120,11 +128,19 @@ class HuaweiFeaturesDetector:
 
     @log_feature(Feature.LAN_DNS)
     async def _is_lan_dns_available(self) -> bool:
-        # an error here must not stop the other features from being detected
         try:
             data = await self._core_api.get(URL_LAN_SERVER)
-        except Exception as ex:
-            _LOGGER.debug("Can not read the DHCP settings: %s", repr(ex))
+        except ApiCallError as ace:
+            # these say nothing about the feature: raise, so detection is retried
+            if ace.category in (
+                APICALL_ERRCAT_REQUEST,
+                APICALL_ERRCAT_CSRF,
+                APICALL_ERRCAT_CREDENTIALS,
+                APICALL_ERRCAT_TOO_MANY_USERS,
+            ):
+                raise
+            return False
+        except (ValueError, TypeError):  # not JSON, or a bare JSON value
             return False
         return isinstance(data, dict) and data.get("DNSServerone") is not None
 
