@@ -5,6 +5,7 @@ from .classes import Feature
 from .const import (
     URL_DEVICE_TOPOLOGY,
     URL_GUEST_NETWORK,
+    URL_LAN_SERVER,
     URL_PORT_MAPPING,
     URL_SWITCH_NFC,
     URL_SWITCH_WIFI_80211R,
@@ -13,7 +14,15 @@ from .const import (
     URL_URL_FILTER,
     URL_WLAN_FILTER,
 )
-from .coreapi import APICALL_ERRCAT_UNAUTHORIZED, ApiCallError, HuaweiCoreApi
+from .coreapi import (
+    APICALL_ERRCAT_CREDENTIALS,
+    APICALL_ERRCAT_CSRF,
+    APICALL_ERRCAT_REQUEST,
+    APICALL_ERRCAT_TOO_MANY_USERS,
+    APICALL_ERRCAT_UNAUTHORIZED,
+    ApiCallError,
+    HuaweiCoreApi,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,6 +126,24 @@ class HuaweiFeaturesDetector:
         data = await self._core_api.get(URL_TIME_CONTROL)
         return data is not None
 
+    @log_feature(Feature.LAN_DNS)
+    async def _is_lan_dns_available(self) -> bool:
+        try:
+            data = await self._core_api.get(URL_LAN_SERVER)
+        except ApiCallError as ace:
+            # these say nothing about the feature: raise, so detection is retried
+            if ace.category in (
+                APICALL_ERRCAT_REQUEST,
+                APICALL_ERRCAT_CSRF,
+                APICALL_ERRCAT_CREDENTIALS,
+                APICALL_ERRCAT_TOO_MANY_USERS,
+            ):
+                raise
+            return False
+        except (ValueError, TypeError):  # not JSON, or a bare JSON value
+            return False
+        return isinstance(data, dict) and data.get("DNSServerone") is not None
+
     async def update(self) -> None:
         """Update the available features list."""
         if await self._is_nfc_available():
@@ -145,6 +172,9 @@ class HuaweiFeaturesDetector:
 
         if await self._is_time_control_available():
             self._available_features.add(Feature.TIME_CONTROL)
+
+        if await self._is_lan_dns_available():
+            self._available_features.add(Feature.LAN_DNS)
 
     def is_available(self, feature: Feature) -> bool:
         """Return true if feature is available."""

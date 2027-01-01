@@ -118,6 +118,24 @@
                     "description": "Senha para acessar a rede Wi-Fi para convidados."
                 }
             }
+        },
+        "set_dns_servers": {
+            "name": "Definir servidores DNS",
+            "description": "Define os servidores DNS que o roteador entrega por DHCP. Omita os dois para voltar ao automático.",
+            "fields": {
+                "serial_number": {
+                    "name": "Número de série do roteador",
+                    "description": "Número de série do roteador principal."
+                },
+                "primary": {
+                    "name": "Servidor DNS primário",
+                    "description": "Endereço IPv4 do servidor DNS primário. Omita para voltar ao automático."
+                },
+                "secondary": {
+                    "name": "Servidor DNS secundário",
+                    "description": "Endereço IPv4 do servidor DNS secundário. Omita para usar o primário nos dois."
+                }
+            }
         }
     },
     "selector": {

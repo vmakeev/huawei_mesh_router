@@ -30,6 +30,7 @@ class Feature(StrEnum):
     GUEST_NETWORK = "feature_guest_network"
     PORT_MAPPING = "feature_port_mapping"
     TIME_CONTROL = "feature_time_control"
+    LAN_DNS = "feature_lan_dns"
 
 
 # ---------------------------
@@ -293,6 +294,7 @@ class HuaweiConnectionInfo:
     address: str | None
     upload_rate: KILOBYTES_PER_SECOND
     download_rate: KILOBYTES_PER_SECOND
+    dns_servers: str | None
 
 
 # ---------------------------

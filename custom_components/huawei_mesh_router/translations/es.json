@@ -118,6 +118,24 @@
                     "description": "Contraseña para acceder a la red Wifi para invitados."
                 }
             }
+        },
+        "set_dns_servers": {
+            "name": "Configurar servidores DNS",
+            "description": "Configura los servidores DNS que el router entrega por DHCP. Omite ambos para volver al modo automático.",
+            "fields": {
+                "serial_number": {
+                    "name": "Número de serie del router",
+                    "description": "Número de serie del router principal."
+                },
+                "primary": {
+                    "name": "Servidor DNS primario",
+                    "description": "Dirección IPv4 del servidor DNS primario. Omítelo para volver al modo automático."
+                },
+                "secondary": {
+                    "name": "Servidor DNS secundario",
+                    "description": "Dirección IPv4 del servidor DNS secundario. Omítelo para usar el primario en ambos."
+                }
+            }
         }
     },
     "selector": {

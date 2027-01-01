@@ -118,6 +118,24 @@
                     "description": "Password to access the guest Wi-Fi network."
                 }
             }
+        },
+        "set_dns_servers": {
+            "name": "Set DNS servers",
+            "description": "Set the DNS servers that the router hands out over DHCP. Omit both servers to return to automatic.",
+            "fields": {
+                "serial_number": {
+                    "name": "Router serial number",
+                    "description": "Serial number of the primary router."
+                },
+                "primary": {
+                    "name": "Primary DNS server",
+                    "description": "IPv4 address of the primary DNS server. Omit it to return to automatic."
+                },
+                "secondary": {
+                    "name": "Secondary DNS server",
+                    "description": "IPv4 address of the secondary DNS server. Omit it to use the primary one for both."
+                }
+            }
         }
     },
     "selector": {

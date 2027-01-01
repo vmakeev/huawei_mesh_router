@@ -32,6 +32,21 @@ blacklist_remove:
       selector:
         text:
 
+set_dns_servers:
+  fields:
+    serial_number:
+      required: true
+      selector:
+        text:
+    primary:
+      example: "192.168.1.10"
+      selector:
+        text:
+    secondary:
+      example: "1.1.1.1"
+      selector:
+        text:
+
 guest_network_setup:
   fields:
     serial_number:

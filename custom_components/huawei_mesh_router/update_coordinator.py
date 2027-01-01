@@ -322,6 +322,7 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
 
         self._connected_devices: dict[MAC_ADDR, ConnectedDevice] = {}
         self._wan_info: HuaweiConnectionInfo | None = None
+        self._lan_dns_servers: list[str] | None = None
 
         self._config: ConfigEntry = config_entry
         self._routersWatcher: ActiveRoutersWatcher = ActiveRoutersWatcher(self)
@@ -441,6 +442,10 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
         """Return the information of the router."""
         return self._wan_info
 
+    def get_lan_dns_servers(self) -> list[str] | None:
+        """Return the DNS servers for DHCP clients, empty when automatic."""
+        return self._lan_dns_servers
+
     def get_configuration_url(self, device_mac: MAC_ADDR | None = None) -> str:
         """Return the router's configuration URL."""
         return self._select_api(device_mac).router_url
@@ -491,6 +496,7 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
         await self._update_apis()
         await self._update_router_infos()
         await self._update_wan_info()
+        await self._update_lan_dns_servers()
         await self._update_url_filter_info()
         await self._update_port_mappings()
         await self._update_time_control()
@@ -614,6 +620,14 @@ class HuaweiDataUpdateCoordinator(DataUpdateCoordinator):
         self._logger.debug("Updating wan info")
         self._wan_info = await self.primary_router_api.get_wan_connection_info()
         self._logger.debug("Wan info updated")
+
+    @suppress_update_exception("Can not update LAN DNS servers: %s")
+    async def _update_lan_dns_servers(self) -> None:
+        if not await self.primary_router_api.is_feature_available(Feature.LAN_DNS):
+            return
+        self._logger.debug("Updating LAN DNS servers")
+        self._lan_dns_servers = await self.primary_router_api.get_lan_dns_servers()
+        self._logger.debug("LAN DNS servers updated: %s", self._lan_dns_servers)
 
     @suppress_update_exception("Can not update wlan filter info: %s")
     async def _update_wlan_filter_info(self) -> None:

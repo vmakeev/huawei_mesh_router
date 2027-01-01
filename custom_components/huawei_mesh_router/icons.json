@@ -4,6 +4,7 @@
     "blacklist_add": "mdi:account-plus",
     "whitelist_remove": "mdi:account-minus-outline",
     "blacklist_remove": "mdi:account-minus",
-    "guest_network_setup": "mdi:wifi-cog"
+    "guest_network_setup": "mdi:wifi-cog",
+    "set_dns_servers": "mdi:dns"
   }
 }
