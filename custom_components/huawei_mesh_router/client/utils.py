@@ -119,10 +119,14 @@ class HuaweiFeaturesDetector:
         return data is not None
 
     @log_feature(Feature.LAN_DNS)
-    @unauthorized_as_false
     async def _is_lan_dns_available(self) -> bool:
-        data = await self._core_api.get(URL_LAN_SERVER)
-        return data.get("DNSServerone") is not None
+        # an error here must not stop the other features from being detected
+        try:
+            data = await self._core_api.get(URL_LAN_SERVER)
+        except Exception as ex:
+            _LOGGER.debug("Can not read the DHCP settings: %s", repr(ex))
+            return False
+        return isinstance(data, dict) and data.get("DNSServerone") is not None
 
     async def update(self) -> None:
         """Update the available features list."""

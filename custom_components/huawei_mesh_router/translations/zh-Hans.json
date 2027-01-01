@@ -121,33 +121,24 @@
         },
         "set_dns_servers": {
             "name": "设置 DNS 服务器",
-            "description": "设置路由器通过 DHCP 下发的 DNS 服务器。两项都留空可恢复自动。",
+            "description": "设置路由器通过 DHCP 下发的 DNS 服务器。两项都省略可恢复自动。",
             "fields": {
                 "serial_number": {
                     "name": "路由器序列号",
                     "description": "主路由器的序列号。"
                 },
-                "type": {
-                    "name": "设置项",
-                    "description": "要修改的 DNS 设置。"
-                },
                 "primary": {
                     "name": "首选 DNS 服务器",
-                    "description": "首选 DNS 服务器的 IPv4 地址。留空表示自动。"
+                    "description": "首选 DNS 服务器的 IPv4 地址。省略表示自动。"
                 },
                 "secondary": {
                     "name": "备用 DNS 服务器",
-                    "description": "备用 DNS 服务器的 IPv4 地址。留空则与首选相同。"
+                    "description": "备用 DNS 服务器的 IPv4 地址。省略则与首选相同。"
                 }
             }
         }
     },
     "selector": {
-        "dns_type": {
-            "options": {
-                "lan": "局域网 (DHCP)"
-            }
-        },
         "wifi_duration": {
             "options": {
                 "four_hours": "4小时",

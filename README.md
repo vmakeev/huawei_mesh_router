@@ -139,6 +139,7 @@ You can attach one or more tags to each client device in order to be able to use
 * Number of connected devices ([read more](docs/sensors.md#number-of-connected-devices))
 * Uptime ([read more](docs/sensors.md#uptime))
 * Internet connection ([read more](docs/sensors.md#internet-connection))
+* WAN and LAN DNS servers ([read more](docs/sensors.md#dns-servers))
 
 ## Controls
 
@@ -169,6 +170,7 @@ You can attach one or more tags to each client device in order to be able to use
 * Remove device from the whitelist ([read more](docs/services.md#remove-device-from-the-whitelist))
 * Remove device from the blacklist ([read more](docs/services.md#remove-device-from-the-blacklist))
 * Configure the parameters of the guest Wi-Fi network ([read more](docs/services.md#set-up-a-guest-network))
+* Set the DNS servers handed out over DHCP ([read more](docs/services.md#set-dns-servers))
 
 ## Events
 

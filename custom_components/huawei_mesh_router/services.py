@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from ipaddress import IPv4Address
 import logging
-from typing import Final
+from typing import Any, Final
 
 import voluptuous as vol
 
@@ -36,12 +36,25 @@ _FIELD_SSID: Final = "ssid"
 _FIELD_DURATION: Final = "duration"
 _FIELD_SECURITY: Final = "security"
 _FIELD_PASSWORD: Final = "password"
-_FIELD_TYPE: Final = "type"
 _FIELD_PRIMARY: Final = "primary"
 _FIELD_SECONDARY: Final = "secondary"
 
 _CV_MAC_ADDR: Final = cv.matches_regex("^([A-Fa-f0-9]{2}\\:){5}[A-Fa-f0-9]{2}$")
-_CV_IPV4: Final = vol.All(cv.string, vol.Coerce(IPv4Address), vol.Coerce(str))
+
+
+def _cv_dns_server(value: Any) -> str:
+    """Validate an IPv4 address that devices can use as a DNS server."""
+    address = IPv4Address(cv.string(value))
+    if (
+        address.is_unspecified
+        or address.is_loopback
+        or address.is_multicast
+        or address.is_link_local
+        or address.is_reserved
+    ):
+        raise vol.Invalid(f"{address} can not be used as a DNS server")
+    return str(address)
+
 
 _WIFI_DURATION_MAP: dict[str, HuaweiGuestNetworkDuration] = {
     "four_hours": HuaweiGuestNetworkDuration.FOUR_HOURS,
@@ -74,9 +87,8 @@ class ServiceName(StrEnum):
 _SET_DNS_SERVERS_SCHEMA: Final = vol.Schema(
     {
         vol.Required(_FIELD_SERIAL_NUMBER): vol.Coerce(str),
-        vol.Required(_FIELD_TYPE): vol.In(["lan"]),
-        vol.Optional(_FIELD_PRIMARY): _CV_IPV4,
-        vol.Optional(_FIELD_SECONDARY): _CV_IPV4,
+        vol.Optional(_FIELD_PRIMARY): _cv_dns_server,
+        vol.Optional(_FIELD_SECONDARY): _cv_dns_server,
     }
 )
 

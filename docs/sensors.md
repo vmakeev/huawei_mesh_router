@@ -71,10 +71,10 @@ Each sensor exposes the following attributes:
 
 ## DNS servers
 
-The component shows the DNS servers used by the primary router, comma separated:
+The component shows the DNS servers used by the primary router:
 
-* `sensor.<integration_name>_wan_dns` - servers the router uses to resolve names for its clients
-* `sensor.<integration_name>_lan_dns` - servers handed out over DHCP, or `automatic`. Added only when the router supports it
+* `sensor.<integration_name>_wan_dns` - servers the router uses to resolve names for its clients, as the router reports them
+* `sensor.<integration_name>_lan_dns` - servers handed out over DHCP, comma separated, or `automatic`. Added only when the router supports it
 
 The LAN servers can be changed with the [set DNS servers](services.md#set-dns-servers) service.
 

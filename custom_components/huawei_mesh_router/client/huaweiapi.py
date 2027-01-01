@@ -174,9 +174,15 @@ class HuaweiApi:
             dns_servers=rate_data.get("IPv4DnsServers"),
         )
 
+    async def _get_lan_server(self) -> dict[str, Any]:
+        data = await self._core_api.get(URL_LAN_SERVER)
+        if not isinstance(data, dict) or "DNSServerone" not in data:
+            raise UnsupportedActionError("Unexpected DHCP settings from the router")
+        return data
+
     async def get_lan_dns_servers(self) -> list[str]:
         """Return the DNS servers set for DHCP clients, empty when automatic."""
-        data = await self._core_api.get(URL_LAN_SERVER)
+        data = await self._get_lan_server()
         if data.get("dnsmode") == "true":
             return []
         servers = (data.get("DNSServerone"), data.get("DNSServertwo"))
@@ -185,16 +191,25 @@ class HuaweiApi:
     async def set_lan_dns_servers(
         self, primary: str | None, secondary: str | None
     ) -> None:
-        """Set the DNS servers for DHCP clients, automatic when primary is empty."""
-        data = await self._core_api.get(URL_LAN_SERVER)
+        """Set the DNS servers for DHCP clients, automatic without a primary one."""
+        if not await self.is_feature_available(Feature.LAN_DNS):
+            raise UnsupportedActionError("This router does not support LAN DNS")
+        data = await self._get_lan_server()
         if primary:
-            data["dnsmode"] = "false"
-            data["DNSServerone"] = primary
-            data["DNSServertwo"] = secondary or primary
+            changes = {
+                "dnsmode": "false",
+                "DNSServerone": primary,
+                "DNSServertwo": secondary or primary,
+            }
         else:
-            data["dnsmode"] = "true"
+            changes = {"dnsmode": "true"}
         # the router expects the whole object back, without an "action" field
-        await self._core_api.post(URL_LAN_SERVER, data)
+        await self._core_api.post(URL_LAN_SERVER, {**data, **changes})
+
+        # only a 404 or an error body fails a POST, so check what was saved
+        saved = await self._get_lan_server()
+        if any(saved.get(key) != value for key, value in changes.items()):
+            raise InvalidActionError("The router did not save the DNS servers")
 
     async def get_switch_state(self, switch: Switch) -> bool:
         """Return the specified switch state."""

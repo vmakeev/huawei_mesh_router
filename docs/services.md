@@ -100,15 +100,15 @@ Example:
 service: huawei_mesh_router.set_dns_servers
 data:
   serial_number: ABC123456789
-  type: lan
   primary: 192.168.1.10
   secondary: 1.1.1.1
 ```
 
-Sets the DNS servers that the router hands out over DHCP (`type: lan`). The web interface does not show this setting. Only administrators can call this service.
+Sets the DNS servers that the router hands out over DHCP. The web interface does not show this setting. Only administrators can call this service.
 
-* Leave `primary` and `secondary` empty to return to automatic.
-* Leave `secondary` empty to use the primary server for both.
+* Omit `primary` and `secondary` to return to automatic.
+* Omit `secondary` to use the primary server for both.
+* The service fails if the router does not keep the new values.
 * Devices get the new servers when they renew their DHCP lease or reconnect.
 * With AdGuard Home or Pi-hole, devices may use the secondary server at any time, which bypasses filtering.
 

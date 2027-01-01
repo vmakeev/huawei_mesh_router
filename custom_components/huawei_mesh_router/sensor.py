@@ -358,7 +358,7 @@ class HuaweiDnsSensor(HuaweiSensor):
 
     @property
     def native_value(self) -> str | None:
-        """Return the DNS servers, comma separated."""
+        """Return the DNS servers."""
         return self._servers()
 
 

@@ -38,15 +38,6 @@ set_dns_servers:
       required: true
       selector:
         text:
-    type:
-      required: true
-      example: "lan"
-      default: "lan"
-      selector:
-        select:
-          translation_key: "dns_type"
-          options:
-            - "lan"
     primary:
       example: "192.168.1.10"
       selector:
