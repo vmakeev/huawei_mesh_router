@@ -32,6 +32,30 @@ blacklist_remove:
       selector:
         text:
 
+set_dns_servers:
+  fields:
+    serial_number:
+      required: true
+      selector:
+        text:
+    type:
+      required: true
+      example: "lan"
+      default: "lan"
+      selector:
+        select:
+          translation_key: "dns_type"
+          options:
+            - "lan"
+    primary:
+      example: "192.168.1.10"
+      selector:
+        text:
+    secondary:
+      example: "1.1.1.1"
+      selector:
+        text:
+
 guest_network_setup:
   fields:
     serial_number:

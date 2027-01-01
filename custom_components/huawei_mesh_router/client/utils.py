@@ -5,6 +5,7 @@ from .classes import Feature
 from .const import (
     URL_DEVICE_TOPOLOGY,
     URL_GUEST_NETWORK,
+    URL_LAN_SERVER,
     URL_PORT_MAPPING,
     URL_SWITCH_NFC,
     URL_SWITCH_WIFI_80211R,
@@ -117,6 +118,12 @@ class HuaweiFeaturesDetector:
         data = await self._core_api.get(URL_TIME_CONTROL)
         return data is not None
 
+    @log_feature(Feature.LAN_DNS)
+    @unauthorized_as_false
+    async def _is_lan_dns_available(self) -> bool:
+        data = await self._core_api.get(URL_LAN_SERVER)
+        return data.get("DNSServerone") is not None
+
     async def update(self) -> None:
         """Update the available features list."""
         if await self._is_nfc_available():
@@ -145,6 +152,9 @@ class HuaweiFeaturesDetector:
 
         if await self._is_time_control_available():
             self._available_features.add(Feature.TIME_CONTROL)
+
+        if await self._is_lan_dns_available():
+            self._available_features.add(Feature.LAN_DNS)
 
     def is_available(self, feature: Feature) -> bool:
         """Return true if feature is available."""

@@ -40,6 +40,7 @@ Home Assistant custom component for control Huawei mesh routers over LAN.
 - control of the Target Wake Time (reduce power consumption of Wi-Fi 6 devices in sleep mode)
 - port mapping switches
 - Internet access time control switches
+- DNS server sensors, and an action to set the DNS servers handed out over DHCP
 - reboot buttons
 - events for connecting, disconnecting, or moving devices over a mesh network
 - automatic detection of available functions

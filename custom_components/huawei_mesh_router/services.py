@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from ipaddress import IPv4Address
 import logging
 from typing import Final
 
@@ -11,7 +12,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceNotFound
 import homeassistant.helpers.config_validation as cv
-from homeassistant.helpers.service import verify_domain_control
+from homeassistant.helpers.service import (
+    async_register_admin_service,
+    verify_domain_control,
+)
 
 from .client.classes import (
     MAC_ADDR,
@@ -32,8 +36,12 @@ _FIELD_SSID: Final = "ssid"
 _FIELD_DURATION: Final = "duration"
 _FIELD_SECURITY: Final = "security"
 _FIELD_PASSWORD: Final = "password"
+_FIELD_TYPE: Final = "type"
+_FIELD_PRIMARY: Final = "primary"
+_FIELD_SECONDARY: Final = "secondary"
 
 _CV_MAC_ADDR: Final = cv.matches_regex("^([A-Fa-f0-9]{2}\\:){5}[A-Fa-f0-9]{2}$")
+_CV_IPV4: Final = vol.All(cv.string, vol.Coerce(IPv4Address), vol.Coerce(str))
 
 _WIFI_DURATION_MAP: dict[str, HuaweiGuestNetworkDuration] = {
     "four_hours": HuaweiGuestNetworkDuration.FOUR_HOURS,
@@ -60,6 +68,17 @@ class ServiceName(StrEnum):
     REMOVE_FROM_WHITELIST = "whitelist_remove"
     REMOVE_FROM_BLACKLIST = "blacklist_remove"
     GUEST_NETWORK_SETUP = "guest_network_setup"
+    SET_DNS_SERVERS = "set_dns_servers"
+
+
+_SET_DNS_SERVERS_SCHEMA: Final = vol.Schema(
+    {
+        vol.Required(_FIELD_SERIAL_NUMBER): vol.Coerce(str),
+        vol.Required(_FIELD_TYPE): vol.In(["lan"]),
+        vol.Optional(_FIELD_PRIMARY): _CV_IPV4,
+        vol.Optional(_FIELD_SECONDARY): _CV_IPV4,
+    }
+)
 
 
 @dataclass
@@ -300,6 +319,39 @@ async def _async_setup_guest_network(hass: HomeAssistant, service: ServiceCall):
 
 
 # ---------------------------
+#   _async_set_dns_servers
+# ---------------------------
+async def _async_set_dns_servers(hass: HomeAssistant, service: ServiceCall):
+    """Service to set the DNS servers of the router."""
+    serial_number = service.data[_FIELD_SERIAL_NUMBER]
+    primary: str | None = service.data.get(_FIELD_PRIMARY)
+    secondary: str | None = service.data.get(_FIELD_SECONDARY)
+
+    if secondary and not primary:
+        raise HomeAssistantError("Secondary DNS server requires a primary one")
+
+    coordinator = _find_coordinator_serial(hass, serial_number)
+    if not coordinator:
+        raise HomeAssistantError(
+            f"Can not find coordinator with primary router's serial number '{serial_number}'"
+        )
+
+    _LOGGER.debug(
+        "Service '%s' called for serial number '%s' with name %s",
+        service.service,
+        serial_number,
+        coordinator.name,
+    )
+
+    try:
+        await coordinator.primary_router_api.set_lan_dns_servers(primary, secondary)
+    except Exception as ex:
+        raise HomeAssistantError(str(ex))
+
+    await coordinator.async_request_refresh()
+
+
+# ---------------------------
 #   _change_instances_count
 # ---------------------------
 def _change_instances_count(hass: HomeAssistant, delta: int) -> int:
@@ -349,6 +401,18 @@ async def async_setup_services(hass: HomeAssistant, config_entry: ConfigEntry) -
             schema=item.schema,
         )
 
+    async def async_set_dns_servers(service: ServiceCall) -> None:
+        await _async_set_dns_servers(hass, service)
+
+    # changes the router's network settings, so only administrators may call it
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        ServiceName.SET_DNS_SERVERS,
+        async_set_dns_servers,
+        schema=_SET_DNS_SERVERS_SCHEMA,
+    )
+
 
 async def async_unload_services(hass: HomeAssistant, config_entry: ConfigEntry):
     """Unload services."""
@@ -360,3 +424,4 @@ async def async_unload_services(hass: HomeAssistant, config_entry: ConfigEntry):
     hass.data[DOMAIN].pop(DATA_KEY_SERVICES)
     for service in SERVICES:
         hass.services.async_remove(domain=DOMAIN, service=service.name)
+    hass.services.async_remove(domain=DOMAIN, service=ServiceName.SET_DNS_SERVERS)

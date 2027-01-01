@@ -118,9 +118,36 @@
                     "description": "Heslo na prístup k hosťovskej sieti Wi-Fi."
                 }
             }
+        },
+        "set_dns_servers": {
+            "name": "Nastaviť DNS servery",
+            "description": "Nastaví DNS servery, ktoré router prideľuje cez DHCP. Ak chcete obnoviť automatický režim, nechajte obe polia prázdne.",
+            "fields": {
+                "serial_number": {
+                    "name": "Sériové číslo routera",
+                    "description": "Sériové číslo hlavného routera."
+                },
+                "type": {
+                    "name": "Nastavenie",
+                    "description": "Ktoré nastavenie DNS zmeniť."
+                },
+                "primary": {
+                    "name": "Primárny DNS server",
+                    "description": "IPv4 adresa primárneho DNS servera. Prázdne pole znamená automaticky."
+                },
+                "secondary": {
+                    "name": "Sekundárny DNS server",
+                    "description": "IPv4 adresa sekundárneho DNS servera. Prázdne pole zopakuje primárny."
+                }
+            }
         }
     },
     "selector": {
+        "dns_type": {
+            "options": {
+                "lan": "LAN (DHCP)"
+            }
+        },
         "wifi_duration": {
             "options": {
                 "four_hours": "4 hodiny",

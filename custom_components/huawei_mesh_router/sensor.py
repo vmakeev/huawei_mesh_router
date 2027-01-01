@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .classes import DEVICE_TAG, ConnectedDevice, HuaweiInterfaceType
-from .client.classes import MAC_ADDR
+from .client.classes import MAC_ADDR, Feature
 from .client.const import CONNECTED_VIA_ID_PRIMARY
 from .helpers import (
     generate_entity_id,
@@ -42,6 +42,12 @@ _FUNCTION_UID_CLIENTS: Final = "sensor_clients"
 
 _FUNCTION_DISPLAYED_NAME_UPTIME: Final = "uptime"
 _FUNCTION_UID_UPTIME: Final = "sensor_uptime"
+
+_FUNCTION_DISPLAYED_NAME_WAN_DNS: Final = "WAN DNS"
+_FUNCTION_UID_WAN_DNS: Final = "sensor_wan_dns"
+
+_FUNCTION_DISPLAYED_NAME_LAN_DNS: Final = "LAN DNS"
+_FUNCTION_UID_LAN_DNS: Final = "sensor_lan_dns"
 
 ENTITY_DOMAIN: Final = "sensor"
 
@@ -153,6 +159,42 @@ async def async_setup_entry(
                 and device.connected_via_id == CONNECTED_VIA_ID_PRIMARY,
             )
         )
+
+    def wan_dns() -> str | None:
+        info = coordinator.get_wan_info()
+        return info.dns_servers or None if info else None
+
+    def lan_dns() -> str | None:
+        servers = coordinator.get_lan_dns_servers()
+        if servers is None:
+            return None
+        return ",".join(servers) or "automatic"
+
+    dns_sensors = [
+        (_FUNCTION_DISPLAYED_NAME_WAN_DNS, _FUNCTION_UID_WAN_DNS, wan_dns)
+    ]
+    if await coordinator.is_feature_available(Feature.LAN_DNS):
+        dns_sensors.append(
+            (_FUNCTION_DISPLAYED_NAME_LAN_DNS, _FUNCTION_UID_LAN_DNS, lan_dns)
+        )
+
+    sensors.extend(
+        HuaweiDnsSensor(
+            coordinator,
+            HuaweiSensorEntityDescription(
+                key=function_uid,
+                icon="mdi:dns",
+                name=generate_entity_name(
+                    displayed_name, coordinator.primary_router_name
+                ),
+                entity_category=EntityCategory.DIAGNOSTIC,
+                function_uid=function_uid,
+                function_name=displayed_name,
+            ),
+            servers,
+        )
+        for displayed_name, function_uid, servers in dns_sensors
+    )
 
     async_add_entities(sensors)
 
@@ -298,6 +340,26 @@ class HuaweiUptimeSensor(HuaweiSensor):
         self._attr_native_value = get_past_moment(uptime_seconds)
         self._attr_extra_state_attributes["seconds"] = uptime_seconds
         super()._handle_coordinator_update()
+
+
+# ---------------------------
+#   HuaweiDnsSensor
+# ---------------------------
+class HuaweiDnsSensor(HuaweiSensor):
+    def __init__(
+        self,
+        coordinator: HuaweiDataUpdateCoordinator,
+        description: HuaweiSensorEntityDescription,
+        servers: Callable[[], str | None],
+    ) -> None:
+        """Initialize."""
+        super().__init__(coordinator, description)
+        self._servers = servers
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the DNS servers, comma separated."""
+        return self._servers()
 
 
 # ---------------------------

@@ -90,3 +90,28 @@ Configures the parameters of the guest Wi-Fi network.
 The serial number of the router can be found in the web interface at this address: `http://<your-router-address>/html/index.html#/more/deviceinfo`
 
 ![Serial number](images/router_serial_number.png)
+
+### Set DNS servers
+
+Service name: `huawei_mesh_router.set_dns_servers`
+
+Example:
+```
+service: huawei_mesh_router.set_dns_servers
+data:
+  serial_number: ABC123456789
+  type: lan
+  primary: 192.168.1.10
+  secondary: 1.1.1.1
+```
+
+Sets the DNS servers that the router hands out over DHCP (`type: lan`). The web interface does not show this setting. Only administrators can call this service.
+
+* Leave `primary` and `secondary` empty to return to automatic.
+* Leave `secondary` empty to use the primary server for both.
+* Devices get the new servers when they renew their DHCP lease or reconnect.
+* With AdGuard Home or Pi-hole, devices may use the secondary server at any time, which bypasses filtering.
+
+The current servers are shown by the [LAN DNS sensor](sensors.md#dns-servers).
+
+_Note: Custom servers were tested by [others](https://github.com/NMNeto/huawei-ax3-dhcp-dns) on the AX3 (WS7200-20, firmware 11.0.5.x) with a script that sends the same request. Returning to automatic has not been tested on a router._

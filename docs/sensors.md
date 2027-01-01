@@ -69,6 +69,15 @@ Each sensor exposes the following attributes:
 |----------------------|---------------------------------|
 | `seconds`            | Uptime of the router in seconds |
 
+## DNS servers
+
+The component shows the DNS servers used by the primary router, comma separated:
+
+* `sensor.<integration_name>_wan_dns` - servers the router uses to resolve names for its clients
+* `sensor.<integration_name>_lan_dns` - servers handed out over DHCP, or `automatic`. Added only when the router supports it
+
+The LAN servers can be changed with the [set DNS servers](services.md#set-dns-servers) service.
+
 ## Internet connection
 
 The component is able to track information about the connection of the router to the Internet.

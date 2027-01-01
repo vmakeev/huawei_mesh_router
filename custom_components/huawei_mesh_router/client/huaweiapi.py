@@ -31,6 +31,7 @@ from .const import (
     URL_DEVICE_TOPOLOGY,
     URL_GUEST_NETWORK,
     URL_HOST_INFO,
+    URL_LAN_SERVER,
     URL_PORT_MAPPING,
     URL_REBOOT,
     URL_REPEATER_INFO,
@@ -170,7 +171,30 @@ class HuaweiApi:
             address=data.get("ExternalIPAddress"),
             upload_rate=rate_data.get("UpBandwidth", 0),
             download_rate=rate_data.get("DownBandwidth", 0),
+            dns_servers=rate_data.get("IPv4DnsServers"),
         )
+
+    async def get_lan_dns_servers(self) -> list[str]:
+        """Return the DNS servers set for DHCP clients, empty when automatic."""
+        data = await self._core_api.get(URL_LAN_SERVER)
+        if data.get("dnsmode") == "true":
+            return []
+        servers = (data.get("DNSServerone"), data.get("DNSServertwo"))
+        return list(dict.fromkeys(filter(None, servers)))
+
+    async def set_lan_dns_servers(
+        self, primary: str | None, secondary: str | None
+    ) -> None:
+        """Set the DNS servers for DHCP clients, automatic when primary is empty."""
+        data = await self._core_api.get(URL_LAN_SERVER)
+        if primary:
+            data["dnsmode"] = "false"
+            data["DNSServerone"] = primary
+            data["DNSServertwo"] = secondary or primary
+        else:
+            data["dnsmode"] = "true"
+        # the router expects the whole object back, without an "action" field
+        await self._core_api.post(URL_LAN_SERVER, data)
 
     async def get_switch_state(self, switch: Switch) -> bool:
         """Return the specified switch state."""
